@@ -6,7 +6,7 @@ Notebook do Google Colab (e módulo Python) que lê arquivos PDF em português, 
 **substantivos comuns** e **nomes próprios** com Processamento de Linguagem Natural e
 exporta o resultado para **CSV/XLSX**.
 
-[![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/S1l45S/ExtratorSubstantivo/blob/main/notebooks/extrator_substantivos.ipynb)
+[![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/S1l45S/Extrator/blob/main/notebooks/extrator_substantivos.ipynb)
 
 </div>
 
