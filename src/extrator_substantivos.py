@@ -20,14 +20,21 @@ import pandas as pd
 
 CLASSES_PADRAO = ("NOUN", "PROPN")
 MOTORES_PDF = ("pypdf", "pdfplumber")
+MODOS_OCR = ("nao", "auto", "sempre")
 COLUNAS = ["arquivo", "termo", "classe", "frequencia", "paginas"]
+# Página com menos caracteres que isso (após limpeza) é tratada como imagem.
+MIN_CARACTERES_PAGINA = 20
 
 _LIGATURAS = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl"}
 _QUEBRA_COM_HIFEN = re.compile(r"(\w)-\s*\n\s*(\w)")
 
 
 class PDFSemTextoError(Exception):
-    """PDF sem camada de texto (provavelmente escaneado; exigiria OCR)."""
+    """Nenhum texto obtido do PDF (nem por OCR, quando ele estava ativo)."""
+
+
+class OCRIndisponivelError(Exception):
+    """OCR pedido, mas bibliotecas, Tesseract ou idioma não estão instalados."""
 
 
 # --------------------------------------------------------------------------
@@ -51,6 +58,112 @@ def extrair_texto_pdf(caminho: str | Path, motor: str = "pypdf") -> list[str]:
 
     with pdfplumber.open(caminho) as pdf:
         return [(pagina.extract_text() or "") for pagina in pdf.pages]
+
+
+def verificar_ocr(idioma: str = "por") -> None:
+    """Confirma que o OCR pode rodar; senão levanta ``OCRIndisponivelError``.
+
+    A mensagem de erro já traz o comando de instalação para o Colab.
+    """
+    try:
+        import pypdfium2  # noqa: F401
+        import pytesseract
+    except ImportError as erro:
+        raise OCRIndisponivelError(
+            "Bibliotecas de OCR ausentes. Execute: pip install pytesseract pypdfium2"
+        ) from erro
+
+    try:
+        instalados = pytesseract.get_languages(config="")
+    except pytesseract.TesseractNotFoundError as erro:
+        raise OCRIndisponivelError(
+            "Tesseract não está instalado. No Colab: "
+            "!apt-get -qq install -y tesseract-ocr tesseract-ocr-por"
+        ) from erro
+
+    faltando = [i for i in idioma.split("+") if i not in instalados]
+    if faltando:
+        raise OCRIndisponivelError(
+            f"Idioma(s) do OCR não instalado(s): {', '.join(faltando)}. "
+            "No Colab: !apt-get -qq install -y tesseract-ocr-por"
+        )
+
+
+def ocr_pdf(
+    caminho: str | Path,
+    paginas: Iterable[int] | None = None,
+    idioma: str = "por",
+    dpi: int = 300,
+) -> dict[int, str]:
+    """Reconhece o texto de páginas do PDF por OCR (Tesseract).
+
+    Args:
+        caminho: PDF de entrada.
+        paginas: índices **base 0** das páginas a processar; ``None`` = todas.
+        idioma: código(s) Tesseract, ex.: ``"por"`` ou ``"por+eng"``.
+        dpi: resolução de renderização. 300 é um bom equilíbrio; valores
+            maiores melhoram textos pequenos, mas deixam o OCR mais lento.
+
+    Returns:
+        ``{indice_da_pagina: texto_reconhecido}``.
+    """
+    import pypdfium2 as pdfium
+    import pytesseract
+
+    pdf = pdfium.PdfDocument(str(caminho))
+    try:
+        indices = range(len(pdf)) if paginas is None else list(paginas)
+        resultado: dict[int, str] = {}
+        for i in indices:
+            imagem = pdf[i].render(scale=dpi / 72).to_pil()
+            resultado[i] = pytesseract.image_to_string(imagem, lang=idioma)
+        return resultado
+    finally:
+        pdf.close()
+
+
+def extrair_paginas(
+    caminho: str | Path,
+    motor: str = "pypdf",
+    ocr: str = "auto",
+    idioma_ocr: str = "por",
+    dpi_ocr: int = 300,
+    min_caracteres_pagina: int = MIN_CARACTERES_PAGINA,
+) -> tuple[list[str], list[int]]:
+    """Extrai o texto das páginas, usando OCR conforme o modo escolhido.
+
+    Modos de ``ocr``:
+        ``"nao"``    só texto selecionável (comportamento original);
+        ``"auto"``   OCR apenas nas páginas sem texto selecionável (padrão);
+        ``"sempre"`` OCR em todas as páginas (útil quando a camada de texto
+                     do PDF é ruim); mais lento.
+
+    Returns:
+        ``(textos_por_pagina, paginas_com_ocr)``; a segunda lista usa numeração
+        a partir de 1 e serve para registro/relatório.
+    """
+    if ocr not in MODOS_OCR:
+        raise ValueError(f"Modo de OCR inválido: {ocr!r}. Use um de {MODOS_OCR}.")
+
+    paginas = extrair_texto_pdf(caminho, motor=motor)
+    if ocr == "nao":
+        return paginas, []
+
+    if ocr == "sempre":
+        alvo = list(range(len(paginas)))
+    else:
+        alvo = [
+            i for i, p in enumerate(paginas)
+            if len(limpar_texto(p)) < min_caracteres_pagina
+        ]
+    if not alvo:
+        return paginas, []
+
+    verificar_ocr(idioma_ocr)
+    reconhecido = ocr_pdf(caminho, alvo, idioma=idioma_ocr, dpi=dpi_ocr)
+    for i, texto in reconhecido.items():
+        paginas[i] = texto
+    return paginas, [i + 1 for i in sorted(reconhecido)]
 
 
 def limpar_texto(texto: str) -> str:
@@ -155,16 +268,31 @@ def consolidar(registros: Sequence[dict], arquivo: str) -> pd.DataFrame:
 # --------------------------------------------------------------------------
 # 3. Orquestração
 # --------------------------------------------------------------------------
-def processar_pdf(caminho: str | Path, nlp: Any, motor: str = "pypdf", **opcoes) -> pd.DataFrame:
-    """Lê um PDF e devolve a tabela de substantivos dele."""
+def processar_pdf(
+    caminho: str | Path,
+    nlp: Any,
+    motor: str = "pypdf",
+    ocr: str = "auto",
+    idioma_ocr: str = "por",
+    dpi_ocr: int = 300,
+    **opcoes,
+) -> tuple[pd.DataFrame, list[int]]:
+    """Lê um PDF (com OCR se preciso) e devolve ``(tabela, paginas_com_ocr)``.
+
+    ``opcoes`` segue para :func:`extrair_substantivos`.
+    """
     caminho = Path(caminho)
-    paginas = extrair_texto_pdf(caminho, motor=motor)
+    paginas, paginas_ocr = extrair_paginas(
+        caminho, motor=motor, ocr=ocr, idioma_ocr=idioma_ocr, dpi_ocr=dpi_ocr
+    )
     if not any(p.strip() for p in paginas):
         raise PDFSemTextoError(
-            "sem texto selecionável (PDF escaneado?). É necessário OCR antes."
+            "sem texto selecionável (PDF escaneado?). Ative o OCR."
+            if ocr == "nao"
+            else "nenhum texto reconhecido, nem por OCR."
         )
     registros = extrair_substantivos(paginas, nlp, **opcoes)
-    return consolidar(registros, caminho.name)
+    return consolidar(registros, caminho.name), paginas_ocr
 
 
 def listar_pdfs(pasta: str | Path) -> list[Path]:
@@ -180,11 +308,15 @@ def processar_pasta(
     arquivo: str = "todos",
     motor: str = "pypdf",
     **opcoes,
-) -> tuple[pd.DataFrame, list[tuple[str, str]]]:
+) -> tuple[pd.DataFrame, list[tuple[str, str]], dict[str, list[int]]]:
     """Processa um PDF (``arquivo``) ou todos os PDFs da pasta.
 
-    Devolve ``(tabela, falhas)``; ``falhas`` é uma lista de (arquivo, motivo).
-    Um PDF problemático não interrompe os demais.
+    Devolve ``(tabela, falhas, ocr_usado)``:
+        ``falhas``    lista de (arquivo, motivo);
+        ``ocr_usado`` {arquivo: páginas (base 1) que precisaram de OCR}.
+    Um PDF problemático não interrompe os demais. ``opcoes`` aceita os
+    parâmetros de :func:`processar_pdf` (``ocr``, ``idioma_ocr``, ``dpi_ocr``,
+    ``classes``, ``usar_lema`` etc.).
     """
     pasta_entrada = Path(pasta_entrada)
     if arquivo.strip().lower() in ("", "todos"):
@@ -197,17 +329,21 @@ def processar_pasta(
 
     tabelas: list[pd.DataFrame] = []
     falhas: list[tuple[str, str]] = []
+    ocr_usado: dict[str, list[int]] = {}
     for pdf in pdfs:
         try:
-            tabelas.append(processar_pdf(pdf, nlp, motor=motor, **opcoes))
-        except PDFSemTextoError as erro:
+            tabela, paginas_ocr = processar_pdf(pdf, nlp, motor=motor, **opcoes)
+            tabelas.append(tabela)
+            if paginas_ocr:
+                ocr_usado[pdf.name] = paginas_ocr
+        except (PDFSemTextoError, OCRIndisponivelError) as erro:
             falhas.append((pdf.name, str(erro)))
         except Exception as erro:  # PDF corrompido, protegido por senha etc.
             falhas.append((pdf.name, f"{type(erro).__name__}: {erro}"))
 
     if not tabelas:
-        return pd.DataFrame(columns=COLUNAS), falhas
-    return pd.concat(tabelas, ignore_index=True), falhas
+        return pd.DataFrame(columns=COLUNAS), falhas, ocr_usado
+    return pd.concat(tabelas, ignore_index=True), falhas, ocr_usado
 
 
 # --------------------------------------------------------------------------
@@ -275,20 +411,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--lema", action="store_true", help="usar a forma de dicionário")
     ap.add_argument("--sem-proprios", action="store_true", help="ignorar nomes próprios")
     ap.add_argument("--min-caracteres", type=int, default=3)
+    ap.add_argument("--ocr", choices=MODOS_OCR, default="auto",
+                    help="nao | auto (só páginas sem texto) | sempre")
+    ap.add_argument("--idioma-ocr", default="por")
+    ap.add_argument("--dpi-ocr", type=int, default=300)
     args = ap.parse_args(argv)
 
     entrada = Path(args.entrada)
     pasta, arquivo = (entrada.parent, entrada.name) if entrada.is_file() else (entrada, "todos")
     nlp = carregar_modelo(args.modelo)
-    df, falhas = processar_pasta(
+    df, falhas, ocr_usado = processar_pasta(
         pasta,
         nlp,
         arquivo=arquivo,
         motor=args.motor,
+        ocr=args.ocr,
+        idioma_ocr=args.idioma_ocr,
+        dpi_ocr=args.dpi_ocr,
         classes=("NOUN",) if args.sem_proprios else CLASSES_PADRAO,
         usar_lema=args.lema,
         min_caracteres=args.min_caracteres,
     )
+    for nome, paginas in ocr_usado.items():
+        print(f"[ocr] {nome}: páginas {', '.join(map(str, paginas))}")
     for nome, motivo in falhas:
         print(f"[aviso] {nome}: {motivo}")
     if df.empty:
