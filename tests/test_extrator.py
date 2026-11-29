@@ -150,7 +150,8 @@ def test_motor_invalido(tmp_path):
 
 def test_processar_pdf_ponta_a_ponta(tmp_path, nlp):
     pdf = criar_pdf(tmp_path / "doc.pdf", ["a casa de Aracaju", "casa gato"])
-    df = ex.processar_pdf(pdf, nlp)
+    df, paginas_ocr = ex.processar_pdf(pdf, nlp, ocr="nao")
+    assert paginas_ocr == []
     freq = dict(zip(df["termo"], df["frequencia"]))
     assert freq == {"casa": 2, "Aracaju": 1, "gato": 1}
     assert set(df["arquivo"]) == {"doc.pdf"}
@@ -159,7 +160,7 @@ def test_processar_pdf_ponta_a_ponta(tmp_path, nlp):
 def test_pdf_sem_texto_levanta_erro(tmp_path, nlp):
     pdf = criar_pdf(tmp_path / "vazio.pdf", [""])
     with pytest.raises(ex.PDFSemTextoError):
-        ex.processar_pdf(pdf, nlp)
+        ex.processar_pdf(pdf, nlp, ocr="nao")
 
 
 # --------------------------------------------------------------------- pasta
@@ -169,7 +170,8 @@ def test_processar_pasta_isola_falhas(tmp_path, nlp):
     (tmp_path / "quebrado.pdf").write_bytes(b"isto nao e um pdf")
     (tmp_path / "ignorar.txt").write_text("casa")
 
-    df, falhas = ex.processar_pasta(tmp_path, nlp)
+    df, falhas, ocr_usado = ex.processar_pasta(tmp_path, nlp, ocr="nao")
+    assert ocr_usado == {}
     assert set(df["arquivo"]) == {"a.pdf"}
     assert {nome for nome, _ in falhas} == {"vazio.pdf", "quebrado.pdf"}
 
@@ -177,10 +179,10 @@ def test_processar_pasta_isola_falhas(tmp_path, nlp):
 def test_processar_pasta_arquivo_unico_e_inexistente(tmp_path, nlp):
     criar_pdf(tmp_path / "a.pdf", ["casa"])
     criar_pdf(tmp_path / "b.pdf", ["gato"])
-    df, _ = ex.processar_pasta(tmp_path, nlp, arquivo="b.pdf")
+    df, _, _ = ex.processar_pasta(tmp_path, nlp, arquivo="b.pdf", ocr="nao")
     assert set(df["termo"]) == {"gato"}
     with pytest.raises(FileNotFoundError):
-        ex.processar_pasta(tmp_path, nlp, arquivo="nao_existe.pdf")
+        ex.processar_pasta(tmp_path, nlp, arquivo="nao_existe.pdf", ocr="nao")
 
 
 def test_listar_pdfs_aceita_extensao_maiuscula(tmp_path):
@@ -224,3 +226,102 @@ def test_salvar_xlsx_tem_duas_abas(tmp_path):
 def test_salvar_formato_invalido(tmp_path):
     with pytest.raises(ValueError):
         ex.salvar_resultados(df_exemplo(), tmp_path, formato="pdf")
+
+
+# ------------------------------------------------------------------------ OCR
+def criar_pdf_imagem(caminho: Path, texto: str) -> Path:
+    """PDF 'escaneado': contém só uma imagem, sem texto selecionável."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (1654, 500), "white")
+    ImageDraw.Draw(img).text((60, 60), texto, fill="black", font=ImageFont.load_default(size=64))
+    img.save(caminho, "PDF", resolution=200)
+    return caminho
+
+
+def ocr_real_disponivel() -> bool:
+    try:
+        ex.verificar_ocr("por")
+        return True
+    except ex.OCRIndisponivelError:
+        return False
+
+
+@pytest.fixture
+def ocr_simulado(monkeypatch):
+    """Troca o OCR real por um falso e registra as páginas pedidas."""
+    chamadas = []
+
+    def falso(caminho, paginas=None, idioma="por", dpi=300):
+        chamadas.append(list(paginas))
+        return {i: f"gato casa OCR{i}" for i in paginas}
+
+    monkeypatch.setattr(ex, "verificar_ocr", lambda idioma="por": None)
+    monkeypatch.setattr(ex, "ocr_pdf", falso)
+    return chamadas
+
+
+def test_modo_invalido_de_ocr(tmp_path):
+    pdf = criar_pdf(tmp_path / "a.pdf", ["casa"])
+    with pytest.raises(ValueError):
+        ex.extrair_paginas(pdf, ocr="talvez")
+
+
+def test_ocr_nao_nunca_chama_ocr(tmp_path, ocr_simulado):
+    pdf = criar_pdf(tmp_path / "a.pdf", ["", "casa gato casa gato casa gato"])
+    paginas, usadas = ex.extrair_paginas(pdf, ocr="nao")
+    assert usadas == [] and ocr_simulado == []
+    assert paginas[0].strip() == ""
+
+
+def test_ocr_auto_so_nas_paginas_sem_texto(tmp_path, ocr_simulado):
+    pdf = criar_pdf(tmp_path / "a.pdf", ["casa gato casa gato casa gato", ""])
+    paginas, usadas = ex.extrair_paginas(pdf, ocr="auto")
+    assert ocr_simulado == [[1]]          # índice base 0
+    assert usadas == [2]                  # numeração base 1
+    assert "casa gato casa" in paginas[0] and paginas[1] == "gato casa OCR1"
+
+
+def test_ocr_auto_nao_roda_quando_todas_as_paginas_tem_texto(tmp_path, ocr_simulado):
+    pdf = criar_pdf(tmp_path / "a.pdf", ["casa gato casa gato casa gato"])
+    assert ex.extrair_paginas(pdf, ocr="auto")[1] == [] and ocr_simulado == []
+
+
+def test_ocr_sempre_processa_todas_as_paginas(tmp_path, ocr_simulado):
+    pdf = criar_pdf(tmp_path / "a.pdf", ["casa gato casa gato casa gato", "gato gato gato gato gato"])
+    _, usadas = ex.extrair_paginas(pdf, ocr="sempre")
+    assert ocr_simulado == [[0, 1]] and usadas == [1, 2]
+
+
+def test_pasta_registra_paginas_com_ocr(tmp_path, nlp, ocr_simulado):
+    criar_pdf(tmp_path / "escaneado.pdf", [""])
+    df, falhas, ocr_usado = ex.processar_pasta(tmp_path, nlp)
+    assert ocr_usado == {"escaneado.pdf": [1]}
+    assert falhas == [] and {"gato", "casa"} <= set(df["termo"])
+
+
+def test_ocr_indisponivel_vira_aviso_sem_derrubar_a_pasta(tmp_path, nlp, monkeypatch):
+    def indisponivel(idioma="por"):
+        raise ex.OCRIndisponivelError("Tesseract não está instalado.")
+
+    monkeypatch.setattr(ex, "verificar_ocr", indisponivel)
+    criar_pdf(tmp_path / "ok.pdf", ["casa gato casa gato casa gato"])
+    criar_pdf(tmp_path / "escaneado.pdf", [""])
+    df, falhas, _ = ex.processar_pasta(tmp_path, nlp)
+    assert set(df["arquivo"]) == {"ok.pdf"}
+    assert falhas == [("escaneado.pdf", "Tesseract não está instalado.")]
+
+
+@pytest.mark.skipif(not ocr_real_disponivel(), reason="Tesseract (por) não instalado")
+def test_ocr_real_em_pdf_so_de_imagem(tmp_path, nlp):
+    pdf = criar_pdf_imagem(tmp_path / "scan.pdf", "casa gato Aracaju saude")
+    assert ex.extrair_texto_pdf(pdf)[0].strip() == ""   # sem texto selecionável
+    df, usadas = ex.processar_pdf(pdf, nlp, ocr="auto")
+    assert usadas == [1]
+    assert {"casa", "gato", "Aracaju"} <= set(df["termo"])
+
+
+@pytest.mark.skipif(not ocr_real_disponivel(), reason="Tesseract (por) não instalado")
+def test_verificar_ocr_idioma_inexistente():
+    with pytest.raises(ex.OCRIndisponivelError):
+        ex.verificar_ocr("xyz")
