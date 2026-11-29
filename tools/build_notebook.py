@@ -1,14 +1,9 @@
-"""Gera notebooks/extrator_substantivos.ipynb a partir de src/extrator_substantivos.py.
-
-Assim o código do notebook e o código testado são sempre o mesmo.
-Uso:  python tools/build_notebook.py
-"""
 import json
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-FONTE = RAIZ / "src" / "extrator_substantivos.py"
-DESTINO = RAIZ / "notebooks" / "extrator_substantivos.ipynb"
+FONTE = RAIZ / "src" / "extrator_classes_gramaticais.py"
+DESTINO = RAIZ / "notebooks" / "extrator_classes_gramaticais.ipynb"
 MARCADOR_CLI = "# --- CLI ---"
 
 
