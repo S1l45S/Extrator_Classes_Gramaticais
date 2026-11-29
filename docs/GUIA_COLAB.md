@@ -26,6 +26,9 @@ Passo a passo para quem vai **rodar** o notebook, sem precisar mexer em código.
    - `arquivo`: `todos` ou o nome exato de um PDF (`relatorio.pdf`).
    - `modelo`: `pt_core_news_sm` é rápido; `lg` é mais preciso e mais lento.
    - Marque/desmarque nomes próprios e forma de dicionário conforme a necessidade.
+   - `usar_ocr`: deixe `auto` (lê por OCR só as páginas que são imagem). Use `sempre` se o
+     texto extraído de um PDF vier errado, e `nao` para desligar o OCR.
+   - `idioma_ocr`: `por` (português); use `por+eng` para documentos com inglês misturado.
 3. Menu **Ambiente de execução → Executar tudo** (atalho `Ctrl + F9`).
 4. Na primeira execução o Colab pede **permissão de acesso ao Drive**: clique em
    *Conectar ao Google Drive* e autorize com a conta do projeto.
@@ -37,14 +40,18 @@ Passo a passo para quem vai **rodar** o notebook, sem precisar mexer em código.
 
 O ambiente do Colab é descartado após algum tempo de inatividade, por isso a **primeira
 célula reinstala as bibliotecas** a cada sessão. Basta repetir **Executar tudo**; leva
-cerca de 1 a 2 minutos a mais na primeira vez do dia (instalação + download do modelo).
+cerca de 1 a 2 minutos a mais na primeira vez do dia (instalação do Tesseract e das bibliotecas
++ download do modelo do spaCy).
 
 ## 4. Problemas comuns
 
 | Sintoma | Causa provável | Solução |
 |---|---|---|
 | "Nenhum PDF encontrado em..." | PDFs na pasta errada | Mova para `ExtratorSubstantivos/entrada` |
-| `[aviso] arquivo.pdf: sem texto selecionável` | PDF é imagem escaneada | Aplicar OCR antes (ex.: "Abrir com → Google Docs" ou Tesseract) |
+| `[ocr] arquivo.pdf: páginas 1, 2` | Informativo: essas páginas eram imagem e foram lidas por OCR | Nada a fazer; confira a qualidade dos termos |
+| `[aviso] ... nenhum texto reconhecido, nem por OCR` | Imagem ilegível, em branco ou de baixa resolução | Aumente `resolucao_ocr_dpi` ou use um escaneamento melhor |
+| `[aviso] ... Tesseract não está instalado` | A 1ª célula não terminou ou falhou | Reexecute a célula 1 e depois **Executar tudo** |
+| OCR muito lento | PDF grande ou resolução alta | Reduza `resolucao_ocr_dpi` para 200 ou processe um arquivo por vez |
 | `FileNotFoundError: Arquivo não encontrado` | Nome em `arquivo` errado | Conferir nome exato, incluindo `.pdf` |
 | Erro ao montar o Drive | Permissão negada | Reexecutar a célula 2 e autorizar com a conta certa |
 | Palavras coladas/embaralhadas | PDF com colunas ou tabelas | Trocar `motor_pdf` para `pdfplumber` |
