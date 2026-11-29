@@ -6,7 +6,7 @@ Notebook do Google Colab (e módulo Python) que lê arquivos PDF em português, 
 **substantivos comuns** e **nomes próprios** com Processamento de Linguagem Natural e
 exporta o resultado para **CSV/Excel**. PDFs escaneados (imagem) são lidos por **OCR**.
 
-[![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/S1l45S/Extrator_Classes_Gramaticais/blob/main/notebooks/extrator_classe_gramaticais.ipynb)
+[![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/S1l45S/Extrator_Classes_Gramaticais/blob/main/notebooks/extrator_classes_gramaticais.ipynb)
 
 </div>
 
