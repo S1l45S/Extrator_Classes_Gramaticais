@@ -46,7 +46,8 @@ Lê PDFs de uma pasta do Google Drive, identifica **substantivos comuns (NOUN)**
 """),
     md("## 1. Instalação (deixe sempre no topo)"),
     code(
-        "!pip install -q pypdf pdfplumber spacy pandas openpyxl",
+        "!pip install -q pypdf pdfplumber spacy pandas openpyxl pytesseract pypdfium2\n"
+        "!apt-get -qq update && apt-get -qq install -y tesseract-ocr tesseract-ocr-por > /dev/null",
         cellView="form",
     ),
     md("## 2. Conectar ao Google Drive"),
@@ -63,6 +64,9 @@ except ImportError:
 ## 3. Parâmetros
 Altere apenas esta célula. Para processar um PDF específico, digite o nome dele
 (ex.: `relatorio.pdf`); deixe `todos` para processar a pasta inteira.
+
+**OCR para PDFs escaneados (imagem):** `auto` aplica OCR só nas páginas sem texto
+selecionável; `nao` desliga; `sempre` força OCR em todas as páginas (mais lento).
 """),
     code(
         '''
@@ -75,6 +79,9 @@ usar_forma_de_dicionario = False #@param {type:"boolean"}
 min_caracteres = 3 #@param {type:"slider", min:1, max:10, step:1}
 motor_pdf = "pypdf" #@param ["pypdf", "pdfplumber"]
 formato_saida = "ambos" #@param ["csv", "xlsx", "ambos"]
+usar_ocr = "auto" #@param ["auto", "nao", "sempre"]
+idioma_ocr = "por" #@param {type:"string"}
+resolucao_ocr_dpi = 300 #@param {type:"slider", min:150, max:400, step:50}
 ''',
         cellView="form",
     ),
@@ -96,16 +103,21 @@ else:
     print(f"Carregando modelo {modelo}...")
     nlp = carregar_modelo(modelo)
 
-    df, falhas = processar_pasta(
+    df, falhas, ocr_usado = processar_pasta(
         pasta_entrada,
         nlp,
         arquivo=arquivo,
         motor=motor_pdf,
+        ocr=usar_ocr,
+        idioma_ocr=idioma_ocr,
+        dpi_ocr=resolucao_ocr_dpi,
         classes=CLASSES_PADRAO if incluir_nomes_proprios else ("NOUN",),
         usar_lema=usar_forma_de_dicionario,
         min_caracteres=min_caracteres,
     )
 
+    for nome, paginas in ocr_usado.items():
+        print(f"[ocr] {nome}: páginas {', '.join(map(str, paginas))}")
     for nome, motivo in falhas:
         print(f"[aviso] {nome}: {motivo}")
 
