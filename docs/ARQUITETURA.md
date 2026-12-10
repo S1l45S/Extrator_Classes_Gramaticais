@@ -9,23 +9,35 @@ PDF(s) no Drive
    ▼
 limpar_texto()                   ligaduras, hifenização, espaços
    │
-   ▼  extrair_substantivos()     spaCy nlp.pipe → token.pos_ ∈ {NOUN, PROPN}
-registros [{pagina, termo, classe}]
-   │  consolidar()               pandas: frequência e páginas por (termo, classe)
-   ▼
-DataFrame [arquivo, termo, classe, frequencia, paginas]
-   │  salvar_resultados()        CSV (;) / XLSX (2 abas)
-   ▼
-Drive/saida
+   ├──────────── modo CLASSES ────────────┐      ┌──────────── modo TERMOS ─────────────┐
+   ▼                                      │      ▼                                      │
+extrair_termos()   spaCy (POS tagging):   │   contar_termos()   busca por palavra       │
+ token.pos_ ∈ classes pedidas             │    inteira, por página (sem spaCy)          │
+   ▼                                      │      ▼                                      │
+consolidar()  frequência e páginas        │   tabela_contagem()  ocorrências e páginas  │
+ por (termo, classe)                      │      ▼                                      │
+   ▼                                      │   salvar_contagem()   CSV / XLSX            │
+salvar_resultados()  CSV / XLSX           │      │                                      │
+ (+ uma lista por classe)                 │      │                                      │
+   └──────────────────┬───────────────────┘      └───────────────────┬──────────────────┘
+                      ▼                                              ▼
+                 Drive/saida                                    Drive/saida
 ```
 
-Orquestração: `processar_pdf` (um arquivo) e `processar_pasta` (vários, isolando falhas).
+Orquestração: `processar_pdf`/`processar_pasta` (modo `classes`) e `contar_termos_pdf`/`contar_termos_pasta` (modo `termos`); ambos os modos de pasta isolam falhas por arquivo.
 
 ## Decisões
 
 | Decisão | Motivo |
 |---|---|
 | **Um único módulo (`src/`) e notebook gerado** | Evita duplicar código entre notebook e testes; o que é testado é exatamente o que roda no Colab. |
+| **Dois modos sobre o mesmo leitor de PDF** | `classes` (spaCy) e `termos` (busca) compartilham leitura, OCR, tratamento de falhas e saída; só a etapa do meio muda. |
+| **Modo `termos` sem spaCy** | Contar termos informados é uma busca de texto; dispensar o modelo deixa a execução rápida e sem download. |
+| **Busca por palavra inteira, por página** | Evita falsos positivos (`casa` em `brasa`) e permite informar as páginas; o custo é não contar termo dividido entre páginas. |
+| **Acentos e caixa ignorados por padrão na busca** | Quem digita `saude` espera achar `Saúde`; ambos configuráveis. |
+| **Classes por nome em português** | A equipe pensa em "substantivo/verbo", não em `NOUN/VERB`; `normalizar_classes` aceita os dois e dá erro claro. |
+| **Stopwords não filtram classes funcionais** | Preposições, artigos etc. são quase só stopwords; filtrá-las deixaria a lista vazia. |
+| **Mesmos parâmetros no notebook e na CLI** | Quem usa o Python local tem as mesmas opções do formulário (tabela em `README.md`). |
 | **OCR por página, no modo `auto`** | PDFs mistos (parte texto, parte imagem) só pagam o custo do OCR onde é preciso. `sempre` e `nao` existem para os casos extremos. |
 | **`pypdfium2` + `pytesseract`** | `pypdfium2` renderiza páginas sem pacote do sistema (no Colab só o Tesseract precisa de `apt`). |
 | **OCR indisponível não derruba o lote** | O erro (`OCRIndisponivelError`) vira aviso daquele PDF, com o comando de instalação. |
@@ -44,11 +56,15 @@ Orquestração: `processar_pdf` (um arquivo) e `processar_pasta` (vários, isola
 | Função | Entrada | Saída |
 |---|---|---|
 | `extrair_texto_pdf(caminho, motor)` | caminho do PDF | `list[str]`, um item por página |
+| `normalizar_classes(entrada)` | nomes/códigos de classes | tupla de códigos UPOS |
+| `extrair_termos(paginas, nlp, classes, ...)` | textos + `nlp` + classes | `list[dict]` com `pagina`, `termo`, `classe` |
+| `contar_termos(paginas, termos, ...)` | textos + termos | `{termo: {pagina: n}}` |
+| `contar_termos_pasta(pasta, termos, ...)` | pasta + termos | `(DataFrame, falhas, ocr_usado)` |
+| `resumo_por_classe(df)` | tabela do modo `classes` | `{classe: DataFrame}` |
 | `extrair_paginas(caminho, motor, ocr, ...)` | PDF | `(textos, paginas_com_ocr)` |
 | `ocr_pdf(caminho, paginas, idioma, dpi)` | PDF + índices | `{indice: texto}` |
 | `limpar_texto(texto)` | texto bruto | texto normalizado |
 | `carregar_modelo(nome)` | nome do modelo spaCy | objeto `nlp` |
-| `extrair_substantivos(paginas, nlp, ...)` | textos + `nlp` | `list[dict]` com `pagina`, `termo`, `classe` |
 | `consolidar(registros, arquivo)` | registros | `DataFrame` (colunas em `COLUNAS`) |
 | `processar_pdf(caminho, nlp, ...)` | PDF | `(DataFrame, paginas_ocr)`; levanta `PDFSemTextoError` |
 | `processar_pasta(pasta, nlp, arquivo, ...)` | pasta | `(DataFrame, falhas, ocr_usado)` |
@@ -57,6 +73,8 @@ Orquestração: `processar_pdf` (um arquivo) e `processar_pasta` (vários, isola
 
 ## Limitações e evoluções possíveis
 
+- **Contagem por forma de dicionário** (`casa` também conta `casas`) usando o lema do spaCy.
+- **Contagem entre páginas** (termos que atravessam a quebra de página).
 - **Pré-processamento de imagem** (binarização, correção de inclinação) para melhorar o OCR de digitalizações ruins.
 - **Paralelizar o OCR** por página para PDFs grandes.
 - **Lista de exclusão** personalizada (termos irrelevantes: "página", "figura", cabeçalhos repetidos).
@@ -71,5 +89,5 @@ Orquestração: `processar_pdf` (um arquivo) e `processar_pasta` (vários, isola
 `pytest` cobre: limpeza de texto, filtros de classe, lematização, consolidação, leitura de PDF
 real com os dois motores (PDFs gerados com `reportlab`), os modos de OCR (simulado e com Tesseract
 real sobre um PDF só de imagem), PDF sem texto/corrompido, processamento de pasta e exportação
-CSV/XLSX. Referência detalhada das funções: [`DOCUMENTACAO`](DOCUMENTACAO_CODIGO.md). A integração com os modelos reais do spaCy é validada rodando o
+CSV/XLSX. Referência detalhada das funções: [`DOCUMENTACAO_CODIGO.md`](DOCUMENTACAO_CODIGO.md). A integração com os modelos reais do spaCy é validada rodando o
 notebook no Colab com um PDF de exemplo.
