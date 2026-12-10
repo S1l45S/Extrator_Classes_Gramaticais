@@ -1,14 +1,21 @@
 <div align="Center">
 
-# Extrator de Substantivos em PDFs
+# Extrator de Classes Gramaticais em PDFs
 
 Notebook do Google Colab (e módulo Python) que lê arquivos PDF em português, identifica
-**substantivos comuns** e **nomes próprios** com Processamento de Linguagem Natural e
+**Classes Gramaticais** com Processamento de Linguagem Natural e
 exporta o resultado para **CSV/XLSX**. PDFs escaneados (imagem) são lidos por **OCR**.
 
 [![Abrir no Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/S1l45S/Extrator_Classes_Gramaticais/blob/main/notebooks/extrator_classes_gramaticais.ipynb)
 
 </div>
+
+## O que ele faz (dois modos)
+
+| Modo | Você informa | Você recebe |
+|---|---|---|
+| **`classes`** | uma ou mais **classes gramaticais** (`substantivo`, `verbo`, `adjetivo`, `advérbio`...) | a **lista de termos de cada classe**, com frequência e páginas |
+| **`termos`** | um ou mais **termos** (`saúde; vigilância sanitária`) | **quantas vezes** cada termo aparece em cada arquivo (e o total) |
 
 ## Como funciona
 
@@ -26,7 +33,7 @@ exporta o resultado para **CSV/XLSX**. PDFs escaneados (imagem) são lidos por *
 
 1. Crie a conta Google do projeto e, no Drive, a pasta `ExtratorSubstantivos/entrada`.
 2. Coloque os PDFs em `entrada`.
-3. Abra o notebook `notebooks/extrator_substantivos.ipynb` no Colab.
+3. Abra o notebook `notebooks/extrator_classes_gramaticais.ipynb` no Colab.
 4. Ajuste os campos interativos (célula **3. Parâmetros**).
 5. **Ambiente de execução → Executar tudo** (ou `Ctrl + F9`).
 6. Pegue os arquivos em `ExtratorSubstantivos/saida`.
@@ -67,7 +74,7 @@ python -m spacy download pt_core_news_sm
 # OCR (opcional, para PDFs escaneados): instale o Tesseract com o idioma português
 #   Ubuntu/Debian: sudo apt install tesseract-ocr tesseract-ocr-por
 #   Windows/macOS: https://github.com/tesseract-ocr/tesseract
-python src/extrator_substantivos.py data/entrada -o data/saida --formato ambos
+python src/extrator_classes_gramaticais.py data/entrada -o data/saida --formato ambos
 ```
 
 ## Testes
@@ -84,8 +91,8 @@ Os testes usam um modelo spaCy simulado (rápidos, sem download) e PDFs gerados 
 ```
 ├── CHANGELOG.md                            # histórico de versões
 ├── .github/PULL_REQUEST_TEMPLATE.md        # checklist de PR (inclui documentação)
-├── notebooks/extrator_substantivos.ipynb   # notebook do Colab (gerado, não editar à mão)
-├── src/extrator_substantivos.py            # lógica única, usada pelo notebook e pela CLI
+├── notebooks/extrator_classes_gramaticais.ipynb   # notebook do Colab (gerado, não editar à mão)
+├── src/extrator_classes_gramaticais.py            # lógica única, usada pelo notebook e pela CLI
 ├── tools/build_notebook.py                 # gera o notebook a partir de src/
 ├── tests/                                  # testes automatizados (pytest)
 ├── docs/
@@ -101,7 +108,7 @@ Os testes usam um modelo spaCy simulado (rápidos, sem download) e PDFs gerados 
 ```
 
 > **Importante:** o notebook é gerado a partir de `src/`. Para alterar a lógica, edite
-> `src/extrator_substantivos.py`, rode `pytest` e depois `python tools/build_notebook.py`.
+> `src/extrator_classes_gramaticais.py`, rode `pytest` e depois `python tools/build_notebook.py`.
 
 ## Limitações conhecidas
 

@@ -23,17 +23,23 @@ status. Ao concluir, preencha *Implementação*, *Testes* e o *commit*.
 | D-05 | 20/11/2026 | Professor Alex | Entregar a construção, a documentação e os códigos para subir no GitHub, com ideias de mensagens de commit durante o processo. | Repositório pronto. | Concluída |
 | D-06 | 20/11/2026 | Professor Alex | Prever PDFs não selecionáveis: usar OCR em textos apresentados como imagem. | PDF escaneado gera substantivos sem passos manuais. | Concluída (validar no Colab) |
 | D-07 | 20/11/2026 | Professor Alex | Documentar as demandas passadas e registrar as atividades realizadas, tanto para os **relatórios de atividades** quanto para a **documentação dos códigos** (implementações). | `DEMANDAS.md`, `RELATORIO_ATIVIDADES.md` e `DOCUMENTACAO_CODIGO.md` existem e são mantidos a cada mudança. | Concluída (manutenção contínua) |
+| D-08 | 26/11/2026| Professor Alex | Modo de **busca de termos**: entrar com um ou mais termos e retornar a quantidade encontrada no arquivo. | Informar termos e receber a contagem por arquivo (e total), incluindo termos com zero ocorrências. | Concluída |
+| D-09 | 26/11/2026| Professor Alex | Modo de **classes gramaticais**: entrar com uma ou mais classes gramaticais e retornar a lista dos termos associados a cada classe pedida. | Informar classes (ex.: substantivo, verbo) e receber uma lista de termos por classe. | Concluída (validar no Colab) |
+| D-10 | 26/11/2026| Professor Alex | Incrementar a parte dos **parâmetros**, inclusive no Python local. | Todos os parâmetros disponíveis no notebook (formulário) e na linha de comando. | Concluída |
 
 ## Rastreabilidade
 
-| Demanda | Implementação (`src/extrator_substantivos.py`) | Testes (`tests/test_extrator.py`) 
+| Demanda | Implementação (`src/extrator_classes_gramaticais.py`) | Testes (`tests/test_extrator.py`) 
 |---|---|---|---|
 | D-01, D-02 | `extrair_texto_pdf`, `limpar_texto`, `carregar_modelo`, `extrair_substantivos` | leitura de PDF, filtros de classe, lematização |
 | D-03 | `consolidar`, `resumo_geral`, `salvar_resultados` | consolidação, CSV, XLSX |
-| D-04 | `tools/build_notebook.py` → `notebooks/extrator_substantivos.ipynb`; `processar_pasta` | execução do notebook ponta a ponta (manual) | 
+| D-04 | `tools/build_notebook.py` → `notebooks/extrator_classes_gramaticais.ipynb`; `processar_pasta` | execução do notebook ponta a ponta (manual) | 
 | D-05 | repositório completo, `README.md`, `docs/` | — |
 | D-06 | `verificar_ocr`, `ocr_pdf`, `extrair_paginas`, `OCRIndisponivelError`; parâmetros `ocr`, `idioma_ocr`, `dpi_ocr` | `test_ocr_*` (simulado e com Tesseract real) |
 | D-07 | `docs/DEMANDAS.md`, `docs/RELATORIO_ATIVIDADES.md`, `docs/DOCUMENTACAO_CODIGO.md`, `CHANGELOG.md`| — |
+| D-08 | `separar_termos`, `contar_termos`, `tabela_contagem`, `contar_termos_pdf`, `contar_termos_pasta`, `resumo_contagem`, `salvar_contagem` | `test_contar_*`, `test_tabela_contagem_*`, `test_cli_modo_termos_*` | `feat(termos)` |
+| D-09 | `normalizar_classes`, `extrair_termos`, `resumo_por_classe`, `filtrar_frequencia`, `salvar_resultados(por_classe=True)` | `test_normalizar_classes_*`, `test_extrair_*`, `test_salvar_por_classe_*`, `test_cli_modo_classes_*` | `feat(classes)` |
+| D-10 | campos `#@param` do notebook (`tools/build_notebook.py`), `_criar_parser`/`main` (CLI), `min_caracteres_pagina` | `test_cli_*`, `test_limite_de_caracteres_*`; execução do notebook nos dois modos | `feat(colab)`, `feat(cli)` |
 
 ## Pendências de validação
 

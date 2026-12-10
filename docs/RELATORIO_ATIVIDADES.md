@@ -19,6 +19,13 @@ acontece, incluindo o que não deu certo.
 ---
 
 ## Entradas
+### 2026-11-26 — Modos de busca de termos e de classes gramaticais; novos parâmetros
+- **Responsável(is):** Silas Santos
+- **Demanda:** D-08, D-09, D-10
+- **O que foi feito:** (1) **modo `termos`**: contagem de um ou mais termos por arquivo e por página, com totais e termos de zero ocorrência; (2) **modo `classes`**: extração de qualquer classe gramatical (aceita nomes em português e códigos) com uma lista de termos por classe (abas no XLSX e um CSV por classe); (3) **parâmetros**: novos campos no notebook (`modo`, `classes_gramaticais`, `termos_busca`, `min_frequencia`, `exibir_top_por_classe`, `ocr_min_caracteres` etc.) e linha de comando ampliada (`--modo`, `--classes`, `--termos`, `--termos-arquivo`, `--min-frequencia`, `--top`, `--ocr-min-caracteres`, `--listar-classes` etc.).
+- **Resultado / evidência:** 62 testes automatizados passando; notebook executado nos dois modos com PDF nativo e escaneado.
+- **Problemas e decisões:** o limite que aciona o OCR (20 caracteres por página) estava fixo no código e fez páginas curtas de texto nativo passarem por OCR; virou parâmetro (`ocr_min_caracteres`). A contagem é por palavra inteira e por página (termo dividido entre páginas não conta); variações como plural precisam ser informadas como termos separados. Os campos `incluir_nomes_proprios` (notebook) e `--sem-proprios` (CLI) foram substituídos por `classes_gramaticais`/`--classes`. O filtro de palavras muito comuns não se aplica a preposições, artigos, pronomes etc., senão a lista dessas classes sairia vazia. O modo `termos` não carrega o spaCy.
+- **Próximos passos:** validar no Colab com o spaCy real (listas de verbos/adjetivos) e com PDF real; avaliar contagem por forma de dicionário (casa/casas).
 
 ### 2026-11-21 — Finalização do OCR, testes e documentação
 - **Responsável(is):** Silas Santos
